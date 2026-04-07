@@ -1,0 +1,743 @@
+<!DOCTYPE html>
+<html lang="it">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Controllo di Gestione</title>
+<style>
+*{box-sizing:border-box;margin:0;padding:0}
+body{font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',sans-serif;font-size:14px;color:#1a1a1a;background:#f5f5f3;min-height:100vh}
+.app{display:flex;min-height:100vh}
+.sidebar{width:220px;background:#fff;border-right:1px solid #e5e5e3;display:flex;flex-direction:column;flex-shrink:0;position:fixed;top:0;bottom:0;left:0}
+.sidebar-header{padding:16px;border-bottom:1px solid #e5e5e3}
+.sidebar-title{font-size:12px;color:#888;font-weight:500;letter-spacing:0.05em;text-transform:uppercase}
+.sidebar-user{font-size:15px;font-weight:500;margin-top:4px}
+.sidebar-role{font-size:11px;color:#888;margin-top:2px}
+.nav-section{padding:8px;flex:1}
+.nav-label{font-size:11px;color:#aaa;padding:8px 8px 4px;text-transform:uppercase;letter-spacing:0.05em}
+.nav-item{display:flex;align-items:center;gap:8px;padding:8px 10px;border-radius:8px;cursor:pointer;font-size:13px;color:#555}
+.nav-item:hover{background:#f5f5f3;color:#1a1a1a}
+.nav-item.active{background:#f0f0ee;color:#1a1a1a;font-weight:500}
+.sidebar-footer{padding:12px}
+.btn-logout{width:100%;padding:8px;border:1px solid #e5e5e3;border-radius:8px;background:transparent;cursor:pointer;font-size:13px;color:#888}
+.btn-logout:hover{background:#f5f5f3}
+.main{flex:1;margin-left:220px;display:flex;flex-direction:column;min-height:100vh}
+.topbar{padding:12px 24px;background:#fff;border-bottom:1px solid #e5e5e3;display:flex;align-items:center;justify-content:space-between;position:sticky;top:0;z-index:10}
+.page-title{font-size:15px;font-weight:500}
+.content{padding:24px;flex:1}
+.card{background:#fff;border:1px solid #e5e5e3;border-radius:12px;padding:20px;margin-bottom:16px}
+.card-title{font-size:12px;font-weight:500;color:#888;margin-bottom:16px;text-transform:uppercase;letter-spacing:0.04em}
+.grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+.grid3{display:grid;grid-template-columns:1fr 1fr 1fr;gap:12px}
+.grid4{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:12px;margin-bottom:16px}
+.metric{background:#f9f9f7;border-radius:8px;padding:14px}
+.metric-label{font-size:12px;color:#888;margin-bottom:6px}
+.metric-value{font-size:22px;font-weight:500}
+.metric-sub{font-size:11px;color:#aaa;margin-top:2px}
+.metric.positive .metric-value{color:#0F6E56}
+.metric.negative .metric-value{color:#993C1D}
+.form-group{margin-bottom:12px}
+.form-label{font-size:12px;color:#888;margin-bottom:4px;display:block}
+input,select,textarea{width:100%;padding:8px 10px;border:1px solid #e5e5e3;border-radius:8px;background:#fff;color:#1a1a1a;font-size:13px;font-family:inherit}
+input:focus,select:focus{outline:none;border-color:#378ADD}
+.btn{padding:8px 16px;border-radius:8px;cursor:pointer;font-size:13px;font-family:inherit;border:1px solid #e5e5e3;background:transparent;color:#1a1a1a}
+.btn:hover{background:#f5f5f3}
+.btn-primary{background:#185FA5;color:#fff;border-color:#185FA5}
+.btn-primary:hover{background:#0C447C}
+.btn-sm{padding:4px 10px;font-size:12px}
+.btn-danger{color:#993C1D;border-color:#F0997B}
+.btn-danger:hover{background:#FAECE7}
+table{width:100%;border-collapse:collapse;font-size:13px}
+th{text-align:left;padding:8px 10px;font-size:11px;font-weight:500;color:#888;border-bottom:1px solid #e5e5e3;text-transform:uppercase;letter-spacing:0.04em}
+td{padding:9px 10px;border-bottom:1px solid #f0f0ee}
+tr:last-child td{border-bottom:none}
+tr:hover td{background:#fafafa}
+.badge{display:inline-block;padding:2px 8px;border-radius:20px;font-size:11px;font-weight:500}
+.badge-ricavo{background:#E1F5EE;color:#0F6E56}
+.badge-diretto{background:#E6F1FB;color:#185FA5}
+.badge-indiretto{background:#FAEEDA;color:#854F0B}
+.badge-admin{background:#EEEDFE;color:#3C3489}
+.badge-user{background:#f0f0ee;color:#555}
+.login-wrap{display:flex;align-items:center;justify-content:center;min-height:100vh}
+.login-card{background:#fff;border:1px solid #e5e5e3;border-radius:12px;padding:32px;width:340px}
+.login-logo{font-size:20px;font-weight:500;margin-bottom:4px}
+.login-sub{font-size:13px;color:#888;margin-bottom:24px}
+.alert{padding:10px 14px;border-radius:8px;font-size:13px;margin-bottom:12px}
+.alert-error{background:#FAECE7;color:#993C1D}
+.alert-success{background:#E1F5EE;color:#0F6E56}
+.month-sel{display:flex;align-items:center;gap:8px}
+.month-sel select{width:auto}
+.ebitda-block{padding-left:0}
+.ebitda-row{display:flex;justify-content:space-between;align-items:center;padding:6px 0;font-size:13px;border-bottom:1px solid #f5f5f3}
+.ebitda-row:last-child{border-bottom:none}
+.ebitda-row.subtotal{font-weight:500;font-size:14px;background:#f9f9f7;padding:8px 10px;border-radius:6px;margin:4px 0;border-bottom:none}
+.ebitda-row.final{font-size:16px;font-weight:600;color:#0F6E56;background:#E1F5EE;padding:10px 12px;border-radius:8px;margin-top:8px;border-bottom:none}
+.ebitda-row.final.neg{color:#993C1D;background:#FAECE7}
+.ebitda-neg{color:#993C1D}
+.prog-bar{height:5px;background:#f0f0ee;border-radius:3px;overflow:hidden;margin-top:5px}
+.prog-fill{height:100%;background:#185FA5;border-radius:3px}
+.pct-row{display:flex;align-items:center;gap:8px;margin-bottom:8px}
+.pct-row label{font-size:13px;flex:1;color:#555}
+.pct-row input{width:80px;flex:none}
+.empty-state{text-align:center;padding:40px;color:#aaa;font-size:13px}
+.modal-overlay{position:fixed;top:0;left:0;right:0;bottom:0;background:rgba(0,0,0,0.25);display:flex;align-items:center;justify-content:center;z-index:100}
+.modal{background:#fff;border-radius:12px;padding:24px;width:420px;max-height:80vh;overflow-y:auto;border:1px solid #e5e5e3}
+.flex-between{display:flex;align-items:center;justify-content:space-between}
+.flex-row{display:flex;align-items:center;gap:8px}
+.linea-table th,.linea-table td{padding:7px 8px}
+.num{text-align:right;font-variant-numeric:tabular-nums}
+.spinner{display:inline-block;width:16px;height:16px;border:2px solid #e5e5e3;border-top-color:#185FA5;border-radius:50%;animation:spin 0.7s linear infinite}
+@keyframes spin{to{transform:rotate(360deg)}}
+</style>
+</head>
+<body>
+<div id="root"></div>
+<script>
+const API = '';  // same origin
+let TOKEN = localStorage.getItem('cdg_token');
+let state = { user: null, page: 'dashboard', msg: '', selectedMonth: curMonth(), editingUser: null, loading: false };
+let cache = { lines: [], sections: [], criteria: [], entries: {} };
+
+function curMonth() {
+  const d = new Date();
+  return `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+}
+
+function fmt(n) {
+  return new Intl.NumberFormat('it-IT', {minimumFractionDigits:0, maximumFractionDigits:0}).format(n||0);
+}
+
+async function api(method, path, body) {
+  const opts = { method, headers: { 'Content-Type': 'application/json' } };
+  if (TOKEN) opts.headers['Authorization'] = `Bearer ${TOKEN}`;
+  if (body) opts.body = JSON.stringify(body);
+  const r = await fetch(API + path, opts);
+  if (!r.ok) {
+    const e = await r.json().catch(() => ({detail: 'Errore'}));
+    throw new Error(e.detail || 'Errore');
+  }
+  return r.json();
+}
+
+async function loadAll() {
+  try {
+    const [lines, sections, criteria] = await Promise.all([
+      api('GET', '/api/lines'),
+      api('GET', '/api/sections'),
+      api('GET', '/api/criteria'),
+    ]);
+    cache.lines = lines;
+    cache.sections = sections;
+    cache.criteria = criteria;
+  } catch(e) { console.error(e); }
+}
+
+async function loadEntries(month) {
+  try {
+    cache.entries[month] = await api('GET', `/api/entries/${month}`);
+  } catch(e) { cache.entries[month] = {}; }
+}
+
+async function init() {
+  if (TOKEN) {
+    try {
+      // verify token by loading data
+      const me = JSON.parse(localStorage.getItem('cdg_user') || 'null');
+      if (me) { state.user = me; await loadAll(); await loadEntries(state.selectedMonth); }
+      else { TOKEN = null; localStorage.removeItem('cdg_token'); }
+    } catch(e) { TOKEN = null; }
+  }
+  render();
+}
+
+// ── RENDER ────────────────────────────────────────────────────────────────────
+
+function render() {
+  const root = document.getElementById('root');
+  if (!state.user) { root.innerHTML = renderLogin(); return; }
+  root.innerHTML = `<div class="app">${renderSidebar()}${renderMain()}</div>`;
+  if (state.editingUser) {
+    root.innerHTML += renderModal();
+  }
+}
+
+function renderLogin() {
+  return `<div class="login-wrap"><div class="login-card">
+    <div class="login-logo">Controllo di Gestione</div>
+    <div class="login-sub">Accedi per continuare</div>
+    ${state.msg ? `<div class="alert alert-error">${state.msg}</div>` : ''}
+    <div class="form-group"><label class="form-label">Username</label><input id="lu" placeholder="username" onkeydown="if(event.key==='Enter')doLogin()" /></div>
+    <div class="form-group"><label class="form-label">Password</label><input id="lp" type="password" placeholder="password" onkeydown="if(event.key==='Enter')doLogin()" /></div>
+    <button class="btn btn-primary" style="width:100%;margin-top:8px" onclick="doLogin()">
+      ${state.loading ? '<span class="spinner"></span>' : 'Accedi'}
+    </button>
+  </div></div>`;
+}
+
+async function doLogin() {
+  if (state.loading) return;
+  const u = document.getElementById('lu').value.trim();
+  const p = document.getElementById('lp').value;
+  if (!u || !p) { state.msg = 'Compila tutti i campi'; render(); return; }
+  state.loading = true; render();
+  try {
+    const res = await api('POST', '/api/login', { username: u, password: p });
+    TOKEN = res.token;
+    state.user = res.user;
+    localStorage.setItem('cdg_token', TOKEN);
+    localStorage.setItem('cdg_user', JSON.stringify(res.user));
+    state.msg = ''; state.loading = false;
+    await loadAll();
+    await loadEntries(state.selectedMonth);
+    render();
+  } catch(e) {
+    state.msg = e.message; state.loading = false; render();
+  }
+}
+
+async function doLogout() {
+  try { await api('POST', '/api/logout'); } catch(e) {}
+  TOKEN = null; state.user = null;
+  localStorage.removeItem('cdg_token'); localStorage.removeItem('cdg_user');
+  render();
+}
+
+function navItems() {
+  const isAdmin = state.user.role === 'admin';
+  const items = [{ id: 'dashboard', label: 'Dashboard EBITDA', icon: '◎' }];
+  if (isAdmin) {
+    items.push({ id: 'linee', label: 'Linee di ricavo', icon: '▤' });
+    items.push({ id: 'sezioni', label: 'Sezioni', icon: '⊞' });
+    items.push({ id: 'criteri', label: 'Criteri allocazione', icon: '⊛' });
+    items.push({ id: 'utenti', label: 'Utenti', icon: '⊕' });
+  }
+  items.push({ id: 'inserimento', label: 'Inserimento dati', icon: '✎' });
+  return items;
+}
+
+function renderSidebar() {
+  const nav = navItems().map(i =>
+    `<div class="nav-item${state.page===i.id?' active':''}" onclick="goPage('${i.id}')">
+      <span>${i.icon}</span>${i.label}</div>`).join('');
+  return `<div class="sidebar">
+    <div class="sidebar-header">
+      <div class="sidebar-title">CDG Platform</div>
+      <div class="sidebar-user">${state.user.name}</div>
+      <div class="sidebar-role">${state.user.role==='admin'?'Amministratore':'Utente'}</div>
+    </div>
+    <div class="nav-section"><div class="nav-label">Menu</div>${nav}</div>
+    <div class="sidebar-footer"><button class="btn-logout" onclick="doLogout()">Esci</button></div>
+  </div>`;
+}
+
+function goPage(p) { state.page = p; state.msg = ''; render(); }
+
+function monthOptions() {
+  let opts = '';
+  const now = new Date();
+  for (let i = 11; i >= 0; i--) {
+    const d = new Date(now.getFullYear(), now.getMonth()-i, 1);
+    const k = `${d.getFullYear()}-${String(d.getMonth()+1).padStart(2,'0')}`;
+    const lbl = d.toLocaleDateString('it-IT', { month: 'long', year: 'numeric' });
+    opts += `<option value="${k}"${k===state.selectedMonth?' selected':''}>${lbl}</option>`;
+  }
+  return opts;
+}
+
+async function changeMonth(v) {
+  state.selectedMonth = v;
+  if (!cache.entries[v]) await loadEntries(v);
+  render();
+}
+
+function renderMain() {
+  const pages = {
+    dashboard: ['Dashboard EBITDA', renderDashboard],
+    linee: ['Linee di ricavo', renderLinee],
+    sezioni: ['Sezioni', renderSezioni],
+    criteri: ['Criteri di allocazione', renderCriteri],
+    utenti: ['Gestione utenti', renderUtenti],
+    inserimento: ['Inserimento dati', renderInserimento],
+  };
+  const [title, fn] = pages[state.page] || pages.dashboard;
+  return `<div class="main">
+    <div class="topbar">
+      <span class="page-title">${title}</span>
+      <div class="month-sel">
+        <span style="font-size:12px;color:#888">Periodo:</span>
+        <select onchange="changeMonth(this.value)">${monthOptions()}</select>
+      </div>
+    </div>
+    <div class="content">${fn()}</div>
+  </div>`;
+}
+
+// ── DASHBOARD ─────────────────────────────────────────────────────────────────
+
+function calcEbitda() {
+  const month = state.selectedMonth;
+  const me = cache.entries[month] || {};
+  let totalRicavi = 0, totalDiretti = 0, totalIndiretti = 0;
+  const ricaviPerLine = {};
+  cache.lines.forEach(l => ricaviPerLine[l.id] = 0);
+
+  cache.sections.forEach(s => {
+    const val = parseFloat(me[s.id]) || 0;
+    if (s.type === 'ricavo') { totalRicavi += val; ricaviPerLine[s.line_id] = (ricaviPerLine[s.line_id]||0) + val; }
+    else if (s.type === 'diretto') totalDiretti += val;
+    else if (s.type === 'indiretto') totalIndiretti += val;
+  });
+
+  const margine = totalRicavi - totalDiretti;
+  const ebitda = margine - totalIndiretti;
+  const costiPerLine = {};
+  cache.lines.forEach(l => costiPerLine[l.id] = { diretti: 0, indiretti: 0 });
+
+  cache.sections.forEach(s => {
+    if (s.type !== 'diretto' && s.type !== 'indiretto') return;
+    const val = parseFloat(me[s.id]) || 0;
+    if (!val) return;
+    const crit = cache.criteria.find(c => c.section_id === s.id);
+    const method = crit ? crit.method : 'ricavi';
+    const key = s.type === 'diretto' ? 'diretti' : 'indiretti';
+    cache.lines.forEach(l => {
+      let share = 0;
+      if (method === 'ricavi') share = totalRicavi > 0 ? (ricaviPerLine[l.id]||0) / totalRicavi : 0;
+      else if (method === 'adhoc') share = ((crit.pcts && crit.pcts[l.id]) || 0) / 100;
+      costiPerLine[l.id][key] += val * share;
+    });
+  });
+
+  const lineResults = cache.lines.map(l => ({
+    ...l,
+    ricavi: ricaviPerLine[l.id] || 0,
+    diretti: costiPerLine[l.id]?.diretti || 0,
+    indiretti: costiPerLine[l.id]?.indiretti || 0,
+    margine: (ricaviPerLine[l.id]||0) - (costiPerLine[l.id]?.diretti||0),
+    ebitda: (ricaviPerLine[l.id]||0) - (costiPerLine[l.id]?.diretti||0) - (costiPerLine[l.id]?.indiretti||0),
+  }));
+
+  return { totalRicavi, totalDiretti, totalIndiretti, margine, ebitda, lineResults };
+}
+
+function renderDashboard() {
+  const { totalRicavi, totalDiretti, totalIndiretti, margine, ebitda, lineResults } = calcEbitda();
+  const mrgPct = totalRicavi > 0 ? ((margine/totalRicavi)*100).toFixed(1) : 0;
+  const ebtPct = totalRicavi > 0 ? ((ebitda/totalRicavi)*100).toFixed(1) : 0;
+
+  const lineRows = lineResults.map(l => `<tr>
+    <td>${l.name}</td>
+    <td class="num">€ ${fmt(l.ricavi)}</td>
+    <td class="num ebitda-neg">${l.diretti > 0 ? '- € '+fmt(l.diretti) : '-'}</td>
+    <td class="num" style="color:#185FA5;font-weight:500">€ ${fmt(l.margine)}</td>
+    <td class="num ebitda-neg">${l.indiretti > 0 ? '- € '+fmt(l.indiretti) : '-'}</td>
+    <td class="num" style="font-weight:500;color:${l.ebitda>=0?'#0F6E56':'#993C1D'}">€ ${fmt(l.ebitda)}</td>
+  </tr>`).join('');
+
+  return `
+  <div class="grid4">
+    <div class="metric neutral"><div class="metric-label">Ricavi totali</div><div class="metric-value">€ ${fmt(totalRicavi)}</div></div>
+    <div class="metric negative"><div class="metric-label">Costi diretti</div><div class="metric-value">€ ${fmt(totalDiretti)}</div></div>
+    <div class="metric positive"><div class="metric-label">Margine lordo</div><div class="metric-value">€ ${fmt(margine)}</div><div class="metric-sub">${mrgPct}% sui ricavi</div></div>
+    <div class="metric ${ebitda>=0?'positive':'negative'}"><div class="metric-label">EBITDA</div><div class="metric-value">€ ${fmt(ebitda)}</div><div class="metric-sub">${ebtPct}% sui ricavi</div></div>
+  </div>
+  <div class="grid2">
+    <div class="card">
+      <div class="card-title">Conto economico sintetico</div>
+      <div class="ebitda-block">
+        <div class="ebitda-row"><span>Ricavi totali</span><span style="font-weight:500">€ ${fmt(totalRicavi)}</span></div>
+        <div class="ebitda-row"><span class="ebitda-neg">(-) Costi diretti</span><span class="ebitda-neg">€ ${fmt(totalDiretti)}</span></div>
+        <div class="ebitda-row subtotal"><span>= Margine lordo</span><span style="color:#185FA5">€ ${fmt(margine)}</span></div>
+        <div class="ebitda-row"><span class="ebitda-neg">(-) Costi indiretti</span><span class="ebitda-neg">€ ${fmt(totalIndiretti)}</span></div>
+        <div class="ebitda-row final ${ebitda<0?'neg':''}"><span>= EBITDA</span><span>€ ${fmt(ebitda)}</span></div>
+      </div>
+    </div>
+    <div class="card">
+      <div class="card-title">Composizione ricavi per linea</div>
+      ${lineResults.length === 0 ? `<div class="empty-state">Nessuna linea di ricavo configurata</div>` :
+        lineResults.map(l => `<div style="margin-bottom:12px">
+          <div style="display:flex;justify-content:space-between;font-size:13px">
+            <span>${l.name}</span><span style="font-weight:500">€ ${fmt(l.ricavi)}</span>
+          </div>
+          <div class="prog-bar"><div class="prog-fill" style="width:${totalRicavi>0?Math.min(100,(l.ricavi/totalRicavi)*100):0}%"></div></div>
+        </div>`).join('')}
+    </div>
+  </div>
+  ${lineResults.length > 0 ? `<div class="card">
+    <div class="card-title">EBITDA per linea di ricavo</div>
+    <table class="linea-table">
+      <thead><tr>
+        <th>Linea</th><th class="num">Ricavi</th><th class="num">Costi diretti</th>
+        <th class="num">Margine lordo</th><th class="num">Costi indiretti</th><th class="num">EBITDA</th>
+      </tr></thead>
+      <tbody>${lineRows}</tbody>
+    </table>
+  </div>` : ''}`;
+}
+
+// ── LINEE ─────────────────────────────────────────────────────────────────────
+
+function renderLinee() {
+  const rows = cache.lines.map(l => `<tr>
+    <td>${l.name}</td>
+    <td style="color:#888;font-size:12px">${l.description||'-'}</td>
+    <td><button class="btn btn-sm btn-danger" onclick="deleteLine('${l.id}')">Elimina</button></td>
+  </tr>`).join('');
+
+  return `<div class="card">
+    <div class="card-title">Nuova linea di ricavo</div>
+    <div class="grid2">
+      <div class="form-group"><label class="form-label">Nome</label><input id="ln-name" placeholder="es. Consulting, Prodotto A..." /></div>
+      <div class="form-group"><label class="form-label">Descrizione (opzionale)</label><input id="ln-desc" /></div>
+    </div>
+    <button class="btn btn-primary" onclick="addLine()">+ Aggiungi</button>
+    ${state.msg ? `<div class="alert ${state.msg.ok?'alert-success':'alert-error'}" style="margin-top:12px">${state.msg.text||state.msg}</div>` : ''}
+  </div>
+  <div class="card">
+    ${cache.lines.length === 0 ? `<div class="empty-state">Nessuna linea di ricavo.</div>` :
+    `<table><thead><tr><th>Nome</th><th>Descrizione</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
+  </div>`;
+}
+
+async function addLine() {
+  const n = document.getElementById('ln-name').value.trim();
+  if (!n) { state.msg = 'Inserisci un nome'; render(); return; }
+  try {
+    await api('POST', '/api/lines', { name: n, description: document.getElementById('ln-desc').value.trim() });
+    cache.lines = await api('GET', '/api/lines');
+    state.msg = { ok: true, text: 'Linea aggiunta' }; render();
+  } catch(e) { state.msg = e.message; render(); }
+}
+
+async function deleteLine(id) {
+  if (!confirm('Eliminare questa linea?')) return;
+  try { await api('DELETE', `/api/lines/${id}`); cache.lines = await api('GET', '/api/lines'); render(); }
+  catch(e) { state.msg = e.message; render(); }
+}
+
+// ── SEZIONI ───────────────────────────────────────────────────────────────────
+
+function renderSezioni() {
+  const typeLabel = { ricavo: 'Ricavo', diretto: 'Costo diretto', indiretto: 'Costo indiretto' };
+  const lineOpts = cache.lines.map(l => `<option value="${l.id}">${l.name}</option>`).join('');
+  const rows = cache.sections.map(s => {
+    const l = cache.lines.find(x => x.id === s.line_id);
+    return `<tr>
+      <td>${s.name}</td>
+      <td><span class="badge badge-${s.type}">${typeLabel[s.type]}</span></td>
+      <td>${s.type==='ricavo'&&l ? l.name : '-'}</td>
+      <td><button class="btn btn-sm btn-danger" onclick="deleteSection('${s.id}')">Elimina</button></td>
+    </tr>`;
+  }).join('');
+
+  return `<div class="card">
+    <div class="card-title">Nuova sezione</div>
+    <div class="grid3">
+      <div class="form-group"><label class="form-label">Nome sezione</label><input id="s-name" placeholder="es. Vendite Italia..." /></div>
+      <div class="form-group"><label class="form-label">Tipo</label>
+        <select id="s-type" onchange="toggleLineWrap(this.value)">
+          <option value="ricavo">Ricavo</option>
+          <option value="diretto">Costo diretto</option>
+          <option value="indiretto">Costo indiretto</option>
+        </select>
+      </div>
+      <div id="line-wrap" class="form-group"><label class="form-label">Linea di ricavo</label>
+        <select id="s-line">${lineOpts||'<option value="">Nessuna linea</option>'}</select>
+      </div>
+    </div>
+    <button class="btn btn-primary" onclick="addSection()">+ Aggiungi</button>
+    ${state.msg ? `<div class="alert ${state.msg.ok?'alert-success':'alert-error'}" style="margin-top:12px">${state.msg.text||state.msg}</div>` : ''}
+  </div>
+  <div class="card">
+    ${cache.sections.length === 0 ? `<div class="empty-state">Nessuna sezione.</div>` :
+    `<table><thead><tr><th>Nome</th><th>Tipo</th><th>Linea ricavo</th><th></th></tr></thead><tbody>${rows}</tbody></table>`}
+  </div>`;
+}
+
+function toggleLineWrap(v) {
+  const w = document.getElementById('line-wrap');
+  if (w) w.style.visibility = v === 'ricavo' ? 'visible' : 'hidden';
+}
+
+async function addSection() {
+  const n = document.getElementById('s-name').value.trim();
+  if (!n) { state.msg = 'Inserisci un nome'; render(); return; }
+  const t = document.getElementById('s-type').value;
+  const lineEl = document.getElementById('s-line');
+  const line_id = t === 'ricavo' && lineEl ? lineEl.value : '';
+  try {
+    await api('POST', '/api/sections', { name: n, type: t, line_id });
+    cache.sections = await api('GET', '/api/sections');
+    state.msg = { ok: true, text: 'Sezione aggiunta' }; render();
+  } catch(e) { state.msg = e.message; render(); }
+}
+
+async function deleteSection(id) {
+  if (!confirm('Eliminare questa sezione?')) return;
+  try {
+    await api('DELETE', `/api/sections/${id}`);
+    cache.sections = await api('GET', '/api/sections');
+    cache.criteria = await api('GET', '/api/criteria');
+    render();
+  } catch(e) { state.msg = e.message; render(); }
+}
+
+// ── CRITERI ───────────────────────────────────────────────────────────────────
+
+function renderCriteri() {
+  const costSections = cache.sections.filter(s => s.type === 'diretto' || s.type === 'indiretto');
+  if (costSections.length === 0) return `<div class="card"><div class="empty-state">Crea prima delle sezioni di costo.</div></div>`;
+
+  return costSections.map(s => {
+    const crit = cache.criteria.find(c => c.section_id === s.id);
+    const method = crit ? crit.method : 'ricavi';
+    const pctFields = cache.lines.map(l => {
+      const pct = crit && crit.pcts && crit.pcts[l.id] !== undefined ? crit.pcts[l.id] : '';
+      return `<div class="pct-row">
+        <label>${l.name}</label>
+        <input type="number" id="pct-${s.id}-${l.id}" value="${pct}" min="0" max="100" step="0.1" />
+        <span style="color:#888">%</span>
+      </div>`;
+    }).join('');
+
+    return `<div class="card" style="margin-bottom:12px">
+      <div class="flex-between" style="margin-bottom:12px">
+        <span style="font-weight:500">${s.name}</span>
+        <span class="badge badge-${s.type}">${s.type==='diretto'?'Costo diretto':'Costo indiretto'}</span>
+      </div>
+      <div class="form-group">
+        <label class="form-label">Metodo di allocazione</label>
+        <select id="meth-${s.id}" onchange="updateMethodUI('${s.id}',this.value)">
+          <option value="ricavi" ${method==='ricavi'?'selected':''}>Proporzionale ai ricavi</option>
+          <option value="adhoc" ${method==='adhoc'?'selected':''}>Ad hoc (% manuali)</option>
+        </select>
+      </div>
+      <div id="adhoc-${s.id}" style="display:${method==='adhoc'?'block':'none'}">
+        <div style="font-size:12px;color:#888;margin-bottom:8px">La somma delle % deve essere 100%</div>
+        ${pctFields}
+        <div class="flex-row" style="margin-top:8px">
+          <button class="btn btn-sm btn-primary" onclick="saveCriterion('${s.id}')">Salva</button>
+          <span id="pct-msg-${s.id}" style="font-size:12px;color:#888"></span>
+        </div>
+      </div>
+      ${method === 'ricavi' ? `<button class="btn btn-sm btn-primary" onclick="saveCriterion('${s.id}')">Salva</button>` : ''}
+    </div>`;
+  }).join('');
+}
+
+function updateMethodUI(sid, val) {
+  const el = document.getElementById('adhoc-'+sid);
+  if (el) el.style.display = val === 'adhoc' ? 'block' : 'none';
+}
+
+async function saveCriterion(sid) {
+  const method = document.getElementById('meth-'+sid).value;
+  const pcts = {};
+  let total = 0;
+  if (method === 'adhoc') {
+    cache.lines.forEach(l => {
+      const v = parseFloat(document.getElementById(`pct-${sid}-${l.id}`)?.value) || 0;
+      pcts[l.id] = v; total += v;
+    });
+    const msg = document.getElementById('pct-msg-'+sid);
+    if (Math.abs(total - 100) > 0.01) {
+      msg.textContent = `Totale: ${total.toFixed(1)}% (deve essere 100%)`;
+      msg.style.color = '#993C1D'; return;
+    }
+  }
+  try {
+    await api('PUT', `/api/criteria/${sid}`, { method, pcts });
+    cache.criteria = await api('GET', '/api/criteria');
+    const msg = document.getElementById('pct-msg-'+sid);
+    if (msg) { msg.textContent = 'Salvato!'; msg.style.color = '#0F6E56'; setTimeout(() => { msg.textContent = ''; }, 2000); }
+  } catch(e) { alert(e.message); }
+}
+
+// ── UTENTI ────────────────────────────────────────────────────────────────────
+
+function renderUtenti() {
+  const secChecks = cache.sections.map(s => `
+    <label style="display:flex;align-items:center;gap:6px;margin-bottom:6px;font-size:13px;cursor:pointer">
+      <input type="checkbox" id="usec-${s.id}" style="width:auto">
+      ${s.name} <span class="badge badge-${s.type}" style="font-size:10px">${s.type}</span>
+    </label>`).join('');
+
+  return `<div class="card">
+    <div class="card-title">Crea nuovo utente</div>
+    <div class="grid3">
+      <div class="form-group"><label class="form-label">Nome completo</label><input id="u-name" placeholder="Mario Rossi" /></div>
+      <div class="form-group"><label class="form-label">Username</label><input id="u-username" placeholder="mario.rossi" /></div>
+      <div class="form-group"><label class="form-label">Password</label><input id="u-pw" type="password" /></div>
+    </div>
+    <div class="form-group" style="margin-bottom:14px">
+      <div class="form-label" style="margin-bottom:8px">Sezioni accessibili</div>
+      ${secChecks || '<span style="font-size:13px;color:#aaa">Crea prima delle sezioni</span>'}
+    </div>
+    <button class="btn btn-primary" onclick="addUser()">+ Crea utente</button>
+    ${state.msg ? `<div class="alert ${state.msg.ok?'alert-success':'alert-error'}" style="margin-top:12px">${state.msg.text||state.msg}</div>` : ''}
+  </div>
+  <div class="card" id="users-list">
+    <div class="empty-state"><span class="spinner"></span></div>
+  </div>`;
+}
+
+async function loadUsersTable() {
+  try {
+    const users = await api('GET', '/api/users');
+    const el = document.getElementById('users-list');
+    if (!el) return;
+    const nonAdmin = users.filter(u => u.id !== 'admin');
+    if (nonAdmin.length === 0) { el.innerHTML = '<div class="empty-state">Nessun utente.</div>'; return; }
+    const rows = nonAdmin.map(u => {
+      const secs = cache.sections.filter(s => u.sections.includes(s.id)).map(s => s.name).join(', ') || 'Nessuna';
+      return `<tr>
+        <td>${u.name}</td><td>${u.username}</td>
+        <td><span class="badge badge-user">User</span></td>
+        <td style="font-size:12px;color:#888">${secs}</td>
+        <td>
+          <button class="btn btn-sm" onclick="openEditUser('${u.id}','${u.name}',${JSON.stringify(u.sections)})">Sezioni</button>
+          <button class="btn btn-sm btn-danger" onclick="deleteUser('${u.id}')" style="margin-left:4px">Elimina</button>
+        </td>
+      </tr>`;
+    }).join('');
+    el.innerHTML = `<table><thead><tr><th>Nome</th><th>Username</th><th>Ruolo</th><th>Sezioni</th><th></th></tr></thead><tbody>${rows}</tbody></table>`;
+  } catch(e) {}
+}
+
+async function addUser() {
+  const n = document.getElementById('u-name').value.trim();
+  const u = document.getElementById('u-username').value.trim();
+  const p = document.getElementById('u-pw').value;
+  if (!n||!u||!p) { state.msg = 'Compila tutti i campi'; render(); return; }
+  const sections = cache.sections.filter(s => document.getElementById('usec-'+s.id)?.checked).map(s => s.id);
+  try {
+    await api('POST', '/api/users', { name: n, username: u, password: p, sections });
+    state.msg = { ok: true, text: 'Utente creato' }; render();
+    loadUsersTable();
+  } catch(e) { state.msg = e.message; render(); }
+}
+
+async function deleteUser(id) {
+  if (!confirm('Eliminare questo utente?')) return;
+  try { await api('DELETE', `/api/users/${id}`); loadUsersTable(); }
+  catch(e) { alert(e.message); }
+}
+
+function openEditUser(id, name, sections) {
+  state.editingUser = { id, name, sections };
+  render();
+  loadUsersTable();
+}
+
+function renderModal() {
+  const u = state.editingUser;
+  const checks = cache.sections.map(s => `
+    <label style="display:flex;align-items:center;gap:6px;margin-bottom:8px;font-size:13px;cursor:pointer">
+      <input type="checkbox" id="esec-${s.id}" ${u.sections.includes(s.id)?'checked':''} style="width:auto">
+      ${s.name} <span class="badge badge-${s.type}" style="font-size:10px">${s.type}</span>
+    </label>`).join('');
+  return `<div class="modal-overlay" onclick="if(event.target===this)closeModal()">
+    <div class="modal">
+      <div class="flex-between" style="margin-bottom:16px">
+        <span style="font-weight:500">Sezioni di ${u.name}</span>
+        <button class="btn btn-sm" onclick="closeModal()">✕</button>
+      </div>
+      ${checks || '<span style="font-size:13px;color:#aaa">Nessuna sezione disponibile</span>'}
+      <div style="margin-top:16px;display:flex;gap:8px">
+        <button class="btn btn-primary" onclick="saveUserSections()">Salva</button>
+        <button class="btn" onclick="closeModal()">Annulla</button>
+      </div>
+    </div>
+  </div>`;
+}
+
+function closeModal() { state.editingUser = null; render(); loadUsersTable(); }
+
+async function saveUserSections() {
+  const u = state.editingUser;
+  const sections = cache.sections.filter(s => document.getElementById('esec-'+s.id)?.checked).map(s => s.id);
+  try {
+    await api('PUT', `/api/users/${u.id}/sections`, sections);
+    state.editingUser = null; render(); loadUsersTable();
+  } catch(e) { alert(e.message); }
+}
+
+// ── INSERIMENTO ───────────────────────────────────────────────────────────────
+
+function renderInserimento() {
+  const month = state.selectedMonth;
+  const me = cache.entries[month] || {};
+  const user = state.user;
+  const visibleSections = user.role === 'admin'
+    ? cache.sections
+    : cache.sections.filter(s => (user.sections||[]).includes(s.id));
+
+  if (visibleSections.length === 0) return `<div class="card"><div class="empty-state">Non hai sezioni assegnate.</div></div>`;
+
+  const groups = { ricavo: [], diretto: [], indiretto: [] };
+  visibleSections.forEach(s => groups[s.type].push(s));
+
+  const renderGroup = (title, type, secs) => {
+    if (secs.length === 0) return '';
+    return `<div class="card">
+      <div class="flex-row" style="margin-bottom:14px">
+        <span style="font-weight:500">${title}</span>
+        <span class="badge badge-${type}">${type==='ricavo'?'Ricavo':type==='diretto'?'Costo diretto':'Costo indiretto'}</span>
+      </div>
+      <div class="grid2">${secs.map(s => `
+        <div class="form-group">
+          <label class="form-label">${s.name}</label>
+          <div style="display:flex;align-items:center;gap:6px">
+            <span style="color:#888">€</span>
+            <input type="number" id="entry-${s.id}" value="${me[s.id]||''}" placeholder="0" min="0" step="1" />
+          </div>
+        </div>`).join('')}
+      </div>
+    </div>`;
+  };
+
+  return `
+    ${renderGroup('Ricavi', 'ricavo', groups.ricavo)}
+    ${renderGroup('Costi diretti', 'diretto', groups.diretto)}
+    ${renderGroup('Costi indiretti', 'indiretto', groups.indiretto)}
+    <div style="display:flex;align-items:center;gap:12px">
+      <button class="btn btn-primary" onclick="saveEntries()">
+        ${state.loading ? '<span class="spinner"></span>' : 'Salva dati'}
+      </button>
+      ${state.msg ? `<span style="font-size:13px;color:${state.msg.ok?'#0F6E56':'#993C1D'}">${state.msg.text||state.msg}</span>` : ''}
+    </div>`;
+}
+
+async function saveEntries() {
+  if (state.loading) return;
+  const month = state.selectedMonth;
+  const user = state.user;
+  const visibleSections = user.role === 'admin'
+    ? cache.sections
+    : cache.sections.filter(s => (user.sections||[]).includes(s.id));
+  const values = {};
+  visibleSections.forEach(s => {
+    const el = document.getElementById('entry-'+s.id);
+    if (el) values[s.id] = parseFloat(el.value) || 0;
+  });
+  state.loading = true; render();
+  try {
+    await api('POST', `/api/entries/${month}`, { values });
+    cache.entries[month] = await api('GET', `/api/entries/${month}`);
+    state.msg = { ok: true, text: 'Dati salvati!' };
+  } catch(e) { state.msg = e.message; }
+  state.loading = false; render();
+}
+
+// ── BOOT ──────────────────────────────────────────────────────────────────────
+
+const _origRender = render;
+window.render = function() {
+  _origRender();
+  if (state.user && state.page === 'utenti') setTimeout(loadUsersTable, 50);
+};
+
+init();
+</script>
+</body>
+</html>

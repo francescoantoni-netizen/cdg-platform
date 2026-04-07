@@ -1,312 +1,262 @@
 from fastapi import FastAPI, HTTPException, Depends
-from fastapi.responses import HTMLResponse, FileResponse
+from fastapi.responses import HTMLResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.security import HTTPBearer, HTTPAuthorizationCredentials
-from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel
 from typing import Dict, List
 import hashlib, secrets, json, os
-import psycopg2
-from psycopg2.extras import RealDictCursor
+import asyncpg
 
 app = FastAPI(title="Controllo di Gestione")
 app.add_middleware(CORSMiddleware, allow_origins=["*"], allow_methods=["*"], allow_headers=["*"])
 
-SESSIONS: Dict[str, str] = {}  # token -> user_id
+SESSIONS: Dict[str, str] = {}
 DATABASE_URL = os.environ.get("DATABASE_URL", "")
+pool = None
 
-def get_db():
-    conn = psycopg2.connect(DATABASE_URL, cursor_factory=RealDictCursor)
-    return conn
+async def get_pool():
+    global pool
+    if pool is None:
+        url = DATABASE_URL.replace("postgres://", "postgresql://")
+        pool = await asyncpg.create_pool(url)
+    return pool
 
-def hash_pw(pw):
-    return hashlib.sha256(pw.encode()).hexdigest()
+@app.on_event("startup")
+async def startup():
+    p = await get_pool()
+    async with p.acquire() as conn:
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS users (
+                id TEXT PRIMARY KEY, name TEXT, username TEXT UNIQUE,
+                password TEXT, role TEXT DEFAULT 'user'
+            )
+        """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS user_sections (
+                user_id TEXT, section_id TEXT, PRIMARY KEY(user_id, section_id)
+            )
+        """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS sections (
+                id TEXT PRIMARY KEY, name TEXT, type TEXT, line_id TEXT
+            )
+        """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS revenue_lines (
+                id TEXT PRIMARY KEY, name TEXT, description TEXT
+            )
+        """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS criteria (
+                section_id TEXT PRIMARY KEY, method TEXT, pcts TEXT DEFAULT '{}'
+            )
+        """)
+        await conn.execute("""
+            CREATE TABLE IF NOT EXISTS entries (
+                month TEXT, section_id TEXT, value FLOAT DEFAULT 0,
+                PRIMARY KEY(month, section_id)
+            )
+        """)
+        existing = await conn.fetchrow("SELECT id FROM users WHERE username='admin'")
+        if not existing:
+            await conn.execute(
+                "INSERT INTO users VALUES ($1,$2,$3,$4,$5)",
+                'admin', 'Amministratore', 'admin',
+                hashlib.sha256('admin123'.encode()).hexdigest(), 'admin'
+            )
 
-def new_id():
-    return secrets.token_hex(6)
-
-def init_db():
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS users (
-            id TEXT PRIMARY KEY, name TEXT, username TEXT UNIQUE,
-            password TEXT, role TEXT DEFAULT 'user'
-        )
-    """)
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS user_sections (
-            user_id TEXT, section_id TEXT, PRIMARY KEY(user_id, section_id)
-        )
-    """)
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS sections (
-            id TEXT PRIMARY KEY, name TEXT, type TEXT, line_id TEXT
-        )
-    """)
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS revenue_lines (
-            id TEXT PRIMARY KEY, name TEXT, description TEXT
-        )
-    """)
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS criteria (
-            section_id TEXT PRIMARY KEY, method TEXT, pcts TEXT DEFAULT '{}'
-        )
-    """)
-    c.execute("""
-        CREATE TABLE IF NOT EXISTS entries (
-            month TEXT, section_id TEXT, value FLOAT DEFAULT 0,
-            PRIMARY KEY(month, section_id)
-        )
-    """)
-    c.execute("SELECT id FROM users WHERE username='admin'")
-    if not c.fetchone():
-        c.execute("INSERT INTO users VALUES (%s,%s,%s,%s,%s)",
-                  ('admin', 'Amministratore', 'admin', hash_pw('admin123'), 'admin'))
-    conn.commit()
-    conn.close()
-
-init_db()
+def hash_pw(pw): return hashlib.sha256(pw.encode()).hexdigest()
+def new_id(): return secrets.token_hex(6)
 
 security = HTTPBearer(auto_error=False)
 
-def get_current_user(creds: HTTPAuthorizationCredentials = Depends(security)):
+async def get_current_user(creds: HTTPAuthorizationCredentials = Depends(security)):
     token = creds.credentials if creds else None
     if not token or token not in SESSIONS:
         raise HTTPException(status_code=401, detail="Non autenticato")
     uid = SESSIONS[token]
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("SELECT * FROM users WHERE id=%s", (uid,))
-    user = c.fetchone()
-    conn.close()
+    p = await get_pool()
+    async with p.acquire() as conn:
+        user = await conn.fetchrow("SELECT * FROM users WHERE id=$1", uid)
     if not user:
         raise HTTPException(status_code=401, detail="Utente non trovato")
     return dict(user)
 
-def require_admin(user=Depends(get_current_user)):
+async def require_admin(user=Depends(get_current_user)):
     if user['role'] != 'admin':
         raise HTTPException(status_code=403, detail="Solo admin")
     return user
-
-# ── AUTH ──────────────────────────────────────────────────────────────────────
 
 class LoginReq(BaseModel):
     username: str
     password: str
 
 @app.post("/api/login")
-def login(req: LoginReq):
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("SELECT * FROM users WHERE username=%s AND password=%s",
-              (req.username, hash_pw(req.password)))
-    user = c.fetchone()
-    if not user:
-        conn.close()
-        raise HTTPException(status_code=401, detail="Credenziali non valide")
-    u = dict(user)
-    c.execute("SELECT section_id FROM user_sections WHERE user_id=%s", (u['id'],))
-    u['sections'] = [r['section_id'] for r in c.fetchall()]
-    conn.close()
+async def login(req: LoginReq):
+    p = await get_pool()
+    async with p.acquire() as conn:
+        user = await conn.fetchrow(
+            "SELECT * FROM users WHERE username=$1 AND password=$2",
+            req.username, hash_pw(req.password)
+        )
+        if not user:
+            raise HTTPException(status_code=401, detail="Credenziali non valide")
+        u = dict(user)
+        secs = await conn.fetch("SELECT section_id FROM user_sections WHERE user_id=$1", u['id'])
+        u['sections'] = [r['section_id'] for r in secs]
     token = secrets.token_hex(32)
     SESSIONS[token] = u['id']
     return {"token": token, "user": u}
 
 @app.post("/api/logout")
-def logout(creds: HTTPAuthorizationCredentials = Depends(security)):
+async def logout(creds: HTTPAuthorizationCredentials = Depends(security)):
     if creds and creds.credentials in SESSIONS:
         del SESSIONS[creds.credentials]
     return {"ok": True}
 
-# ── USERS ─────────────────────────────────────────────────────────────────────
-
 class UserCreate(BaseModel):
-    name: str
-    username: str
-    password: str
-    sections: List[str] = []
+    name: str; username: str; password: str; sections: List[str] = []
 
 @app.get("/api/users")
-def list_users(admin=Depends(require_admin)):
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("SELECT id,name,username,role FROM users")
-    users = [dict(u) for u in c.fetchall()]
-    for u in users:
-        c.execute("SELECT section_id FROM user_sections WHERE user_id=%s", (u['id'],))
-        u['sections'] = [r['section_id'] for r in c.fetchall()]
-    conn.close()
+async def list_users(admin=Depends(require_admin)):
+    p = await get_pool()
+    async with p.acquire() as conn:
+        users = [dict(u) for u in await conn.fetch("SELECT id,name,username,role FROM users")]
+        for u in users:
+            secs = await conn.fetch("SELECT section_id FROM user_sections WHERE user_id=$1", u['id'])
+            u['sections'] = [r['section_id'] for r in secs]
     return users
 
 @app.post("/api/users")
-def create_user(req: UserCreate, admin=Depends(require_admin)):
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("SELECT id FROM users WHERE username=%s", (req.username,))
-    if c.fetchone():
-        conn.close()
-        raise HTTPException(400, "Username già esistente")
-    uid = new_id()
-    c.execute("INSERT INTO users VALUES (%s,%s,%s,%s,%s)",
-              (uid, req.name, req.username, hash_pw(req.password), 'user'))
-    for sid in req.sections:
-        c.execute("INSERT INTO user_sections VALUES (%s,%s) ON CONFLICT DO NOTHING", (uid, sid))
-    conn.commit()
-    conn.close()
+async def create_user(req: UserCreate, admin=Depends(require_admin)):
+    p = await get_pool()
+    async with p.acquire() as conn:
+        existing = await conn.fetchrow("SELECT id FROM users WHERE username=$1", req.username)
+        if existing:
+            raise HTTPException(400, "Username già esistente")
+        uid = new_id()
+        await conn.execute("INSERT INTO users VALUES ($1,$2,$3,$4,$5)",
+                           uid, req.name, req.username, hash_pw(req.password), 'user')
+        for sid in req.sections:
+            await conn.execute(
+                "INSERT INTO user_sections VALUES ($1,$2) ON CONFLICT DO NOTHING", uid, sid)
     return {"id": uid}
 
 @app.put("/api/users/{uid}/sections")
-def update_user_sections(uid: str, sections: List[str], admin=Depends(require_admin)):
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("DELETE FROM user_sections WHERE user_id=%s", (uid,))
-    for sid in sections:
-        c.execute("INSERT INTO user_sections VALUES (%s,%s) ON CONFLICT DO NOTHING", (uid, sid))
-    conn.commit()
-    conn.close()
+async def update_user_sections(uid: str, sections: List[str], admin=Depends(require_admin)):
+    p = await get_pool()
+    async with p.acquire() as conn:
+        await conn.execute("DELETE FROM user_sections WHERE user_id=$1", uid)
+        for sid in sections:
+            await conn.execute(
+                "INSERT INTO user_sections VALUES ($1,$2) ON CONFLICT DO NOTHING", uid, sid)
     return {"ok": True}
 
 @app.delete("/api/users/{uid}")
-def delete_user(uid: str, admin=Depends(require_admin)):
+async def delete_user(uid: str, admin=Depends(require_admin)):
     if uid == 'admin':
         raise HTTPException(400, "Non puoi eliminare admin")
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("DELETE FROM users WHERE id=%s", (uid,))
-    c.execute("DELETE FROM user_sections WHERE user_id=%s", (uid,))
-    conn.commit()
-    conn.close()
+    p = await get_pool()
+    async with p.acquire() as conn:
+        await conn.execute("DELETE FROM users WHERE id=$1", uid)
+        await conn.execute("DELETE FROM user_sections WHERE user_id=$1", uid)
     return {"ok": True}
 
-# ── REVENUE LINES ─────────────────────────────────────────────────────────────
-
 class LineCreate(BaseModel):
-    name: str
-    description: str = ""
+    name: str; description: str = ""
 
 @app.get("/api/lines")
-def list_lines(user=Depends(get_current_user)):
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("SELECT * FROM revenue_lines")
-    lines = [dict(l) for l in c.fetchall()]
-    conn.close()
-    return lines
+async def list_lines(user=Depends(get_current_user)):
+    p = await get_pool()
+    async with p.acquire() as conn:
+        rows = await conn.fetch("SELECT * FROM revenue_lines")
+    return [dict(r) for r in rows]
 
 @app.post("/api/lines")
-def create_line(req: LineCreate, admin=Depends(require_admin)):
-    conn = get_db()
-    c = conn.cursor()
+async def create_line(req: LineCreate, admin=Depends(require_admin)):
     lid = new_id()
-    c.execute("INSERT INTO revenue_lines VALUES (%s,%s,%s)", (lid, req.name, req.description))
-    conn.commit()
-    conn.close()
+    p = await get_pool()
+    async with p.acquire() as conn:
+        await conn.execute("INSERT INTO revenue_lines VALUES ($1,$2,$3)", lid, req.name, req.description)
     return {"id": lid}
 
 @app.delete("/api/lines/{lid}")
-def delete_line(lid: str, admin=Depends(require_admin)):
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("DELETE FROM revenue_lines WHERE id=%s", (lid,))
-    conn.commit()
-    conn.close()
+async def delete_line(lid: str, admin=Depends(require_admin)):
+    p = await get_pool()
+    async with p.acquire() as conn:
+        await conn.execute("DELETE FROM revenue_lines WHERE id=$1", lid)
     return {"ok": True}
 
-# ── SECTIONS ──────────────────────────────────────────────────────────────────
-
 class SectionCreate(BaseModel):
-    name: str
-    type: str
-    line_id: str = ""
+    name: str; type: str; line_id: str = ""
 
 @app.get("/api/sections")
-def list_sections(user=Depends(get_current_user)):
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("SELECT * FROM sections")
-    secs = [dict(s) for s in c.fetchall()]
-    conn.close()
-    return secs
+async def list_sections(user=Depends(get_current_user)):
+    p = await get_pool()
+    async with p.acquire() as conn:
+        rows = await conn.fetch("SELECT * FROM sections")
+    return [dict(r) for r in rows]
 
 @app.post("/api/sections")
-def create_section(req: SectionCreate, admin=Depends(require_admin)):
-    conn = get_db()
-    c = conn.cursor()
+async def create_section(req: SectionCreate, admin=Depends(require_admin)):
     sid = new_id()
-    c.execute("INSERT INTO sections VALUES (%s,%s,%s,%s)", (sid, req.name, req.type, req.line_id))
-    conn.commit()
-    conn.close()
+    p = await get_pool()
+    async with p.acquire() as conn:
+        await conn.execute("INSERT INTO sections VALUES ($1,$2,$3,$4)", sid, req.name, req.type, req.line_id)
     return {"id": sid}
 
 @app.delete("/api/sections/{sid}")
-def delete_section(sid: str, admin=Depends(require_admin)):
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("DELETE FROM sections WHERE id=%s", (sid,))
-    c.execute("DELETE FROM criteria WHERE section_id=%s", (sid,))
-    c.execute("DELETE FROM user_sections WHERE section_id=%s", (sid,))
-    conn.commit()
-    conn.close()
+async def delete_section(sid: str, admin=Depends(require_admin)):
+    p = await get_pool()
+    async with p.acquire() as conn:
+        await conn.execute("DELETE FROM sections WHERE id=$1", sid)
+        await conn.execute("DELETE FROM criteria WHERE section_id=$1", sid)
+        await conn.execute("DELETE FROM user_sections WHERE section_id=$1", sid)
     return {"ok": True}
 
-# ── CRITERIA ──────────────────────────────────────────────────────────────────
-
 class CriterionSave(BaseModel):
-    method: str
-    pcts: Dict[str, float] = {}
+    method: str; pcts: Dict[str, float] = {}
 
 @app.get("/api/criteria")
-def list_criteria(user=Depends(get_current_user)):
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("SELECT * FROM criteria")
-    rows = c.fetchall()
-    conn.close()
+async def list_criteria(user=Depends(get_current_user)):
+    p = await get_pool()
+    async with p.acquire() as conn:
+        rows = await conn.fetch("SELECT * FROM criteria")
     return [{"section_id": r['section_id'], "method": r['method'],
              "pcts": json.loads(r['pcts'])} for r in rows]
 
 @app.put("/api/criteria/{sid}")
-def save_criterion(sid: str, req: CriterionSave, admin=Depends(require_admin)):
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("""INSERT INTO criteria VALUES (%s,%s,%s)
-                 ON CONFLICT (section_id) DO UPDATE SET method=%s, pcts=%s""",
-              (sid, req.method, json.dumps(req.pcts), req.method, json.dumps(req.pcts)))
-    conn.commit()
-    conn.close()
+async def save_criterion(sid: str, req: CriterionSave, admin=Depends(require_admin)):
+    p = await get_pool()
+    async with p.acquire() as conn:
+        await conn.execute("""
+            INSERT INTO criteria VALUES ($1,$2,$3)
+            ON CONFLICT (section_id) DO UPDATE SET method=$2, pcts=$3
+        """, sid, req.method, json.dumps(req.pcts))
     return {"ok": True}
 
-# ── ENTRIES ───────────────────────────────────────────────────────────────────
-
 @app.get("/api/entries/{month}")
-def get_entries(month: str, user=Depends(get_current_user)):
-    conn = get_db()
-    c = conn.cursor()
-    c.execute("SELECT section_id, value FROM entries WHERE month=%s", (month,))
-    rows = c.fetchall()
-    conn.close()
+async def get_entries(month: str, user=Depends(get_current_user)):
+    p = await get_pool()
+    async with p.acquire() as conn:
+        rows = await conn.fetch("SELECT section_id, value FROM entries WHERE month=$1", month)
     return {r['section_id']: r['value'] for r in rows}
 
 class EntrySave(BaseModel):
     values: Dict[str, float]
 
 @app.post("/api/entries/{month}")
-def save_entries(month: str, req: EntrySave, user=Depends(get_current_user)):
-    conn = get_db()
-    c = conn.cursor()
-    for sid, val in req.values.items():
-        c.execute("""INSERT INTO entries VALUES (%s,%s,%s)
-                     ON CONFLICT (month, section_id) DO UPDATE SET value=%s""",
-                  (month, sid, val, val))
-    conn.commit()
-    conn.close()
+async def save_entries(month: str, req: EntrySave, user=Depends(get_current_user)):
+    p = await get_pool()
+    async with p.acquire() as conn:
+        for sid, val in req.values.items():
+            await conn.execute("""
+                INSERT INTO entries VALUES ($1,$2,$3)
+                ON CONFLICT (month, section_id) DO UPDATE SET value=$3
+            """, month, sid, val)
     return {"ok": True}
 
-# ── FRONTEND ──────────────────────────────────────────────────────────────────
-
 @app.get("/", response_class=HTMLResponse)
-def serve_frontend():
+async def serve_frontend():
     with open("index.html", "r") as f:
         return f.read()
